@@ -74,7 +74,7 @@ Widget {
     Timer {
         interval: Math.max(1, root.look.every) * 60000
         repeat: true
-        running: root.look.every > 0 && root.gif !== "" && root.visible && !root.editing && !root.stopped
+        running: root.look.every > 0 && root.file !== "" && root.visible && !root.editing && !root.stopped
         onTriggered: root.host.turn(root.widgetId, false, false)
     }
 
@@ -231,6 +231,8 @@ Widget {
         width: parent.width - 20
         spacing: 6
         visible: root.gif === "" && !root.busy
+        // On a narrow widget the buttons lie over the text
+        opacity: buttons.visible && root.width < 260 ? 0.15 : 1
 
         PluginIcon {
             Layout.alignment: Qt.AlignHCenter
@@ -293,15 +295,17 @@ Widget {
         }
     }
 
-    // Two rows on a narrow widget
+    // Two rows on a narrow widget. They stay when a file cannot be shown, so that you can go on to another.
     Grid {
+        id: buttons
+
         anchors.top: parent.top
         anchors.right: parent.right
         anchors.margins: 8
         spacing: 6
         columns: root.width < 260 ? 3 : 6
         layoutDirection: Qt.RightToLeft
-        visible: hover.hovered && root.gif !== ""
+        visible: hover.hovered && root.file !== ""
 
         component Tool: PluginIconButton {
             accentColor: root.plugin ? root.plugin.theme.surface1 : "transparent"
@@ -318,6 +322,8 @@ Widget {
 
         Tool {
             icon: "󰆓"
+            enabled: root.gif !== ""
+            opacity: enabled ? 1 : 0.4
             onClicked: root.save()
         }
 

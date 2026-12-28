@@ -15,6 +15,9 @@ PluginMain {
     // What a widget shows for a while instead of its own file, when it goes through a folder
     property var passing: ({})
     property var turning: ({})
+    // How many files in a row the clock went past, because they cannot be shown
+    property var skipped: ({})
+    readonly property int mostSkipped: 20
 
     function fileOf(widgetId) {
         return passing[widgetId] || (plugin ? String(plugin.setting("file_" + widgetId, "")) : "");
@@ -53,16 +56,26 @@ PluginMain {
         // The same widget on a second screen has a clock as well
         if (file === "" || turning[widgetId] && now - turning[widgetId] < (keep ? 200 : 5000)) return;
         turning[widgetId] = now;
+        step(widgetId, file, back, keep, () => {});
+    }
+
+    function step(widgetId, file, back, keep, stay) {
         const argv = ["python3", plugin.path + "/ascii_gif.py", "--next"].concat(back ? ["--back"] : [], ["--", file]);
-        plugin.exec(argv, (code, out, err) => {
+        const started = plugin.exec(argv, (code, out, err) => {
             const answer = read(code, out, err);
-            if (!answer.file || answer.file === file) return;
+            // Another file was chosen in the meantime
+            if (fileOf(widgetId) !== file) return;
+            if (!answer.file || answer.file === file) {
+                stay();
+                return;
+            }
             if (keep) plugin.setSetting("file_" + widgetId, answer.file);
             const all = Object.assign({}, passing);
             if (keep) delete all[widgetId];
             else all[widgetId] = answer.file;
             passing = all;
         });
+        if (!started) stay();
     }
 
     function pick(widgetId) {
@@ -93,7 +106,19 @@ PluginMain {
             done: answer => {
                 if (results[widgetId].request !== request) return;
                 const gif = answer.gif ? answer.gif : "";
-                remember(widgetId, { request: request, gif: gif, busy: false, error: answer.error ? answer.error : "" });
+                const error = answer.error ? answer.error : "";
+                const finish = () => {
+                    skipped[widgetId] = 0;
+                    if (results[widgetId].request === request) remember(widgetId, { request: request, gif: gif, busy: false, error: error });
+                };
+                // By the clock, a file that cannot be shown is left out. The last picture stays until the next one is ready.
+                const unfit = ["unreadable", "no_frames", "missing"].includes(error);
+                if (unfit && passing[widgetId] === file && (skipped[widgetId] || 0) < mostSkipped) {
+                    skipped[widgetId] = (skipped[widgetId] || 0) + 1;
+                    step(widgetId, file, false, false, finish);
+                } else {
+                    finish();
+                }
             }
         };
         queue = queue.filter(other => other.widgetId !== widgetId).concat([job]);

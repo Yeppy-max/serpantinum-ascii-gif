@@ -48,7 +48,7 @@ The palette button opens a panel with the rest. Every widget has its own look, a
 | Your own characters | Used when Characters is set to **Your own**. If it is empty, the ones from Settings → Plugins → ASCII GIF are used. Plain letters, digits and symbols work, emoji do not. |
 | Plays | Always, only under the mouse, only while music plays, or never. |
 | Speed | From a quarter to three times as fast. |
-| Next file every | Goes through all GIFs and videos in the folder, like a slide show. 0 stays with one file. |
+| Next file every | Goes through all GIFs and videos in the folder, like a slide show, and leaves out files that cannot be read. 0 stays with one file. |
 | Writes itself in | A new picture appears line by line. |
 
 ## From a terminal
