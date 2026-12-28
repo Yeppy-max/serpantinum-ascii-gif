@@ -1,0 +1,172 @@
+{
+  "schema": 1,
+  "id": "yeppy-max.ascii-gif",
+  "name": "@name",
+  "version": "1.0.0",
+  "description": "@description",
+  "authors": [
+    "Yeppy-max"
+  ],
+  "homepage": "https://github.com/Yeppy-max/serpantinum-ascii-gif",
+  "tags": [
+    "gif",
+    "video",
+    "ascii",
+    "widget"
+  ],
+  "serpantinum": ">=2.8.0",
+  "api": 1,
+  "icon": "󰵸",
+  "i18n": "i18n",
+  "permissions": [
+    "exec"
+  ],
+  "main": "Main.qml",
+  "contributes": {
+    "widgets": [
+      {
+        "id": "ascii",
+        "name": "@name",
+        "icon": "󰵸",
+        "category": "media",
+        "file": "AsciiWidget.qml",
+        "defaultWidth": 480,
+        "defaultHeight": 290,
+        "settings": [
+          {
+            "key": "columns",
+            "type": "number",
+            "label": "@columns",
+            "description": "@columns_desc",
+            "default": 80,
+            "min": 20,
+            "max": 160,
+            "step": 10
+          },
+          {
+            "key": "charset",
+            "type": "select",
+            "label": "@charset",
+            "default": "detailed",
+            "options": [
+              {
+                "value": "classic",
+                "label": "@set_classic"
+              },
+              {
+                "value": "detailed",
+                "label": "@set_detailed"
+              },
+              {
+                "value": "blocks",
+                "label": "@set_blocks"
+              },
+              {
+                "value": "binary",
+                "label": "@set_binary"
+              },
+              {
+                "value": "letters",
+                "label": "@set_letters"
+              },
+              {
+                "value": "own",
+                "label": "@set_own"
+              }
+            ]
+          },
+          {
+            "key": "tint",
+            "type": "select",
+            "label": "@tint",
+            "default": "original",
+            "options": [
+              {
+                "value": "original",
+                "label": "@tint_original"
+              },
+              {
+                "value": "text",
+                "label": "@tint_text"
+              },
+              {
+                "value": "blue",
+                "label": "@tint_blue"
+              },
+              {
+                "value": "mauve",
+                "label": "@tint_mauve"
+              },
+              {
+                "value": "green",
+                "label": "@tint_green"
+              },
+              {
+                "value": "peach",
+                "label": "@tint_peach"
+              },
+              {
+                "value": "red",
+                "label": "@tint_red"
+              },
+              {
+                "value": "teal",
+                "label": "@tint_teal"
+              }
+            ]
+          },
+          {
+            "key": "showCard",
+            "type": "switch",
+            "label": "@card",
+            "default": true
+          },
+          {
+            "key": "invertTones",
+            "type": "switch",
+            "label": "@invert",
+            "description": "@invert_desc",
+            "default": false
+          },
+          {
+            "key": "startAt",
+            "type": "number",
+            "label": "@start",
+            "description": "@start_desc",
+            "default": 0,
+            "min": 0,
+            "max": 7200,
+            "step": 1,
+            "suffix": " s"
+          },
+          {
+            "key": "seconds",
+            "type": "number",
+            "label": "@seconds",
+            "description": "@seconds_desc",
+            "default": 10,
+            "min": 1,
+            "max": 30,
+            "step": 1,
+            "suffix": " s"
+          }
+        ]
+      }
+    ],
+    "windows": [
+      {
+        "id": "picker",
+        "file": "Picker.qml"
+      }
+    ],
+    "settings": [
+      {
+        "key": "characters",
+        "type": "text",
+        "label": "@own",
+        "description": "@own_desc",
+        "default": ""
+      }
+    ]
+  }
+}
