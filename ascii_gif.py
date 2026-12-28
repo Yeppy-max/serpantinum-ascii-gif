@@ -20,7 +20,7 @@ import sys
 import tempfile
 import time
 
-VERSION = 1  # raise it when the same options should give a new picture
+VERSION = 2  # raise it when the same options should give a new picture
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 SHADES = "░▒▓█"  # the fonts do not have them, so shade() draws them
@@ -309,7 +309,8 @@ def convert(options, target):
         table = levels(bytes(g for g, a in zip(gray, solid) if a >= 128) or gray if solid else gray, place, options.invert != options.light)
         index = gray.translate(table)
         if solid:
-            index = bytes(i if a >= 128 else 0 for i, a in zip(index, solid))
+            # Only what is cut out is empty: the darkest tone must not become a space
+            index = bytes(max(1, i) if a >= 128 else 0 for i, a in zip(index, solid))
         if "colour" in found:
             set_tones(found["colour"][: count * cells * 3], options.light, os.path.join(folder, "colour"))
         draw(options, index, ramp, glyphs, size, cell, fps, count, folder, target)
