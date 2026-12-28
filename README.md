@@ -1,58 +1,74 @@
-# GIF ASCII pentru Serpantinum
+# ASCII GIF for Serpantinum
 
-Transformă orice GIF sau video într-un GIF desenat din caractere și îl redă ca widget pe desktop.
+Turns any GIF or video into a GIF drawn with text characters or dots, and plays it as a widget on your desktop.
 
-[English below](#english)
+![Six widgets: characters, dots, braille in a rainbow, braille in a blend with glow, own characters and blocks](preview.png)
 
-## Instalare
+## Install
 
-Ai nevoie de Serpantinum 2.8.0 sau mai nou, `python3` și `ffmpeg`. Installerul Serpantinum le pune pe ultimele două.
+You need Serpantinum 2.8.0 or newer, `python3` and `ffmpeg`. The Serpantinum installer already sets up the last two.
 
 ```sh
 serpantinum plugin install Yeppy-max/serpantinum-ascii-gif
 ```
 
-Îl scoți cu `serpantinum plugin remove yeppy-max.ascii-gif`.
+To remove it, run `serpantinum plugin remove yeppy-max.ascii-gif`.
 
-## Folosire
+## Use
 
-1. Click dreapta pe desktop → **Open redactor** → **Media** → **ASCII GIF**, apoi **Done**.
-2. Dă click pe widget și alege un GIF sau un video.
-3. Ține mouse-ul pe widget: primul buton alege alt fișier, al doilea salvează rezultatul ca GIF în folderul Imagini.
+1. Right click the desktop, choose **Open redactor**, add **ASCII GIF** under **Media** and press **Done**.
+2. Click the widget and choose a GIF or a video.
+3. Later, a click on the widget stops the picture and lets it go on.
 
-În editor, selectează widgetul ca să schimbi:
+Move the mouse over the widget for its buttons: previous file in the folder, stop or play, next file, choose a file, save the result as a GIF in Pictures, and the look of the widget.
 
-| Setare | Ce face |
+### Settings in the editor
+
+Select the widget in the editor to change these.
+
+| Setting | What it does |
 | --- | --- |
-| Columns | Câte caractere sunt pe rând, între 20 și 160. Mai multe înseamnă mai multe detalii și caractere mai mici. |
-| Characters | Setul de caractere. **Your own** folosește caracterele scrise în Settings → Plugins → ASCII GIF. |
-| Colours | Culorile din original sau o culoare a temei. |
-| Card | Fundalul widgetului. Fără el, caracterele stau direct pe wallpaper. |
-| Invert | Schimbă între ele părțile pline și cele goale. |
-| From, Length | De la ce secundă începe și cât ține, cel mult 30 de secunde. |
+| Columns | Characters per line, 20 to 160. More means more detail and smaller characters. |
+| Characters | Classic, Detailed, Blocks, Dots, Braille, Binary, Letters or your own. |
+| Colours | Those of the picture, one colour of the theme, a blend of two, a rainbow or your own. |
+| Card | The background of the widget. Without it the characters lie on the wallpaper. |
+| Invert | Swaps the full and the empty parts. |
+| From, Length | Which second to start at and how much to take, at most 30 seconds. |
 
-Fiecare widget are setările lui.
+### Look of the widget
 
-## Din terminal
+The palette button opens a panel with the rest. Every widget has its own look, and it changes while you move the sliders.
 
-Convertorul merge și fără shell:
+| Setting | What it does |
+| --- | --- |
+| Fill the widget | The picture covers the whole widget, and what does not fit is cut off. |
+| Round corners | From square to very round. |
+| Glow | Light around the characters. It takes more of the graphics card. |
+| Your own colour | Used when Colours is set to **Your own**. |
+| Your own characters | Used when Characters is set to **Your own**. If it is empty, the ones from Settings → Plugins → ASCII GIF are used. Plain letters, digits and symbols work, emoji do not. |
+| Plays | Always, only under the mouse, only while music plays, or never. |
+| Speed | From a quarter to three times as fast. |
+| Next file every | Goes through all GIFs and videos in the folder, like a slide show. 0 stays with one file. |
+| Writes itself in | A new picture appears line by line. |
+
+## From a terminal
+
+The converter also works without the shell:
 
 ```sh
 git clone https://github.com/Yeppy-max/serpantinum-ascii-gif ~/ascii-gif
-python3 ~/ascii-gif/ascii_gif.py clip.mp4 rezultat.gif --columns 120 --set detailed
+python3 ~/ascii-gif/ascii_gif.py clip.mp4 result.gif --columns 120 --set dots --speed 1.5
 python3 ~/ascii-gif/ascii_gif.py --help
 ```
 
-## English
-
-Turns any GIF or video into a GIF drawn with text characters and plays it as a desktop widget.
-
-It needs Serpantinum 2.8.0 or newer, `python3` and `ffmpeg`. Run `serpantinum plugin install Yeppy-max/serpantinum-ascii-gif`, right click the desktop, choose **Open redactor**, add **ASCII GIF** under **Media** and press **Done**. Click the widget to choose a file. Hover the widget to choose another file or to save the result as a GIF in Pictures.
-
 ## What it does on your computer
 
-- It asks for the `exec` permission to run `python3` with `ascii_gif.py`, which runs `ffprobe` and `ffmpeg`. Saving also asks `xdg-user-dir` where Pictures is.
-- It reads the file you choose and keeps the converted GIFs in the plugin's cache folder. Those of a removed widget go after 30 days.
+- `exec` runs `python3` with `ascii_gif.py`, which runs `ffprobe` and `ffmpeg`. Saving also asks `xdg-user-dir` where Pictures is.
+- `media` tells the widget whether music is playing. It only matters when Plays is set to **While music plays**. Everything else works without it.
+- It reads the file you choose. The next and previous buttons also read the names of the files next to it.
+- Converted GIFs are kept in the cache folder of the plugin. Those of a removed widget go after 30 days.
 - It does not use the internet.
 
-The two fonts in `fonts/` are cut down from the X.Org misc-fixed fonts, which are in the public domain.
+## Licence
+
+[MIT](LICENSE). The two fonts in `fonts/` are cut down from the X.Org misc-fixed fonts, which are in the public domain.

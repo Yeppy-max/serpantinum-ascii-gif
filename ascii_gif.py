@@ -12,6 +12,7 @@ import argparse
 import collections
 import hashlib
 import json
+import math
 import os
 import re
 import shutil
@@ -32,9 +33,15 @@ SETS = {
     "letters": "ABCDEFGHIJKLMNOPQRSTUVWXYZ",
 }
 FONTS = ((9, 15, "9x15B.bdf"), (6, 13, "6x13B.bdf"))
+# These two need no font. Dots grow with the tone, and a braille cell is 2 by 4 dots of one size.
+DOTS = "".join(map(chr, range(0xE000, 0xE008)))
+DOT_CELLS = (11, 7)
+BRAILLE_CELLS = (6, 3)
+BAYER = (0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5)
 LARGE_FONT_PIXELS = 600_000  # above this size the small font is used
 MIN_DELAY = 6  # hundredths of a second, so at most 16.7 frames per second
-KEEP_PER_SLOT = 3
+KEEP_PER_SLOT = 12
+KINDS = (".gif", ".mp4", ".webm", ".mkv", ".mov", ".avi", ".m4v")
 KEEP_DAYS = 30
 
 
@@ -84,6 +91,18 @@ def shade(width, height, level):
     return [bytes(255 if order[y % 2][x % 2] < level else 0 for x in range(width)) for y in range(height)]
 
 
+def dot(size, radius):
+    """A round dot in the middle of a square."""
+    middle = (size - 1) / 2
+    return [bytes(255 if math.hypot(x - middle, y - middle) <= radius else 0 for x in range(size)) for y in range(size)]
+
+
+def grid_of_dots(size):
+    """An empty place and eight dots, up to one that touches its neighbours."""
+    sizes = {c: dot(size, (i + 2) / 9 * size * 0.55) for i, c in enumerate(DOTS)}
+    return {" ": dot(size, -1), **sizes}
+
+
 def load_font(name):
     """Reads a BDF font as {character: rows}, each row a bytes of 0 and 255."""
     glyphs = {}
@@ -121,8 +140,8 @@ def choose_ramp(characters, glyphs):
     return ramp, place
 
 
-def levels(gray, place, invert):
-    """A table from brightness to the position in the ramp, stretched to the contrast of the source."""
+def tones(gray, invert):
+    """How full a spot of each brightness should be, from 0 to 1, stretched to the contrast of the source."""
     counts = collections.Counter(gray)
     total = sum(counts.values())
     low = high = None
@@ -136,14 +155,28 @@ def levels(gray, place, invert):
             break
     if high - low < 40:  # nearly one colour: do not turn its noise into a pattern
         low, high = max(0, low - 20), min(255, high + 20)
-    table = bytearray(256)
+    wants = []
     for value in range(256):
         want = min(1.0, max(0.0, (value - low) / (high - low)))
         want = (want + want * want * (3 - 2 * want)) / 2  # a little more contrast in the middle
-        if invert:
-            want = 1 - want
-        table[value] = min(range(len(place)), key=lambda i: abs(place[i] - want))
-    return bytes(table)
+        wants.append(1 - want if invert else want)
+    return wants
+
+
+def by_ramp(gray, wants, place):
+    """The character of every spot, as its position in the ramp."""
+    return gray.translate(bytes(min(range(len(place)), key=lambda i: abs(place[i] - want)) for want in wants))
+
+
+def by_dots(gray, wants, width):
+    """A dot or none for every spot. The pattern stands still, so it does not flicker in a film."""
+    tables = [bytes(1 if want > (step + 0.5) / 16 else 0 for want in wants) for step in BAYER]
+    out = bytearray(len(gray))
+    for number, start in enumerate(range(0, len(gray), width)):
+        line = gray[start:start + width]
+        for x in range(4):
+            out[start + x:start + width:4] = line[x::4].translate(tables[number % 4 * 4 + x])
+    return bytes(out)
 
 
 def rgb(text):
@@ -240,6 +273,26 @@ def build_palette(options, size, folder):
     return path
 
 
+def choose_grid(options, aspect):
+    """How many spots there are, how large each is drawn, and the characters for them."""
+    small = lambda columns, rows, cell: columns * cell[0] * rows * cell[1] <= LARGE_FONT_PIXELS
+    if options.set in ("dots", "braille") and not options.characters:
+        fine = options.set == "braille"
+        columns = options.columns * (2 if fine else 1)
+        rows = max(1, min(300, round(options.columns / aspect / (2 if fine else 1)))) * (4 if fine else 1)
+        for side in BRAILLE_CELLS if fine else DOT_CELLS:
+            if small(columns, rows, (side, side)):
+                break
+        glyphs = {" ": dot(side, -1), DOTS[0]: dot(side, side * 0.36)} if fine else grid_of_dots(side)
+        return (columns, rows), (side, side), glyphs, "".join(glyphs)
+    for cell_width, cell_height, name in FONTS:
+        rows = max(1, min(300, round(options.columns / aspect * cell_width / cell_height)))
+        cell = (cell_width, cell_height)
+        if small(options.columns, rows, cell):
+            break
+    return (options.columns, rows), cell, load_font(name), options.characters or SETS.get(options.set, SETS["detailed"])
+
+
 def draw(options, index, ramp, glyphs, size, cell, fps, count, folder, target):
     columns, rows = size
     width, height = columns * cell[0], rows * cell[1]
@@ -263,13 +316,18 @@ def draw(options, index, ramp, glyphs, size, cell, fps, count, folder, target):
         "-f", "rawvideo", "-pixel_format", "rgba", "-video_size", "16x16", "-i", palette,
         "-filter_complex", graph, "-map", "[out]", "-frames:v", str(count), "-loop", "0", "-f", "gif", target,
     ]
-    lines = [[glyphs[c][y] for c in ramp] for y in range(cell[1])]
+    # For every pixel of a cell, a table from the character to that pixel: whole lines at once
+    pixels = [[bytes(glyphs[c][y][x] for c in ramp).ljust(256, b"\0") for x in range(cell[0])] for y in range(cell[1])]
     with tempfile.TemporaryFile() as errors:
         encoder = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=errors)
         try:
             for start in range(0, count * columns * rows, columns):
                 text = index[start:start + columns]
-                encoder.stdin.write(b"".join([line[c] for line in lines for c in text]))
+                made = bytearray(width * height // rows)
+                for y, line in enumerate(pixels):
+                    for x, table in enumerate(line):
+                        made[y * width + x:(y + 1) * width:cell[0]] = text.translate(table)
+                encoder.stdin.write(made)
             encoder.stdin.close()
         except BrokenPipeError:
             pass
@@ -285,16 +343,12 @@ def convert(options, target):
     aspect, source_fps, alpha = probe(options.source)
     delay = max(MIN_DELAY, round(100 / source_fps))
     fps = f"100/{delay}"
-    for cell_width, cell_height, name in FONTS:
-        rows = max(1, min(300, round(options.columns / aspect * cell_width / cell_height)))
-        cell = (cell_width, cell_height)
-        if options.columns * cell_width * rows * cell_height <= LARGE_FONT_PIXELS:
-            break
-    size = (options.columns, rows)
-    glyphs = load_font(name)
-    ramp, place = choose_ramp(options.characters or SETS[options.set], glyphs)
+    # Browsers show a delay below 2 as 10
+    played = f"100/{max(2, round(delay / options.speed))}"
+    size, cell, glyphs, characters = choose_grid(options, aspect)
+    ramp, place = choose_ramp(characters, glyphs)
     if ramp is None:
-        ramp, place = choose_ramp(SETS[options.set], glyphs)
+        ramp, place = choose_ramp(SETS.get(options.set, SETS["classic"]), glyphs)
 
     with tempfile.TemporaryDirectory(prefix="work-", dir=options.cache) as folder:
         found = shrink(options, size, fps, alpha, folder)
@@ -306,14 +360,21 @@ def convert(options, target):
         solid = found.get("alpha", b"")[: count * cells]
         if solid and min(solid) >= 128:
             solid = b""
-        table = levels(bytes(g for g, a in zip(gray, solid) if a >= 128) or gray if solid else gray, place, options.invert != options.light)
-        index = gray.translate(table)
-        if solid:
+        wants = tones(bytes(g for g, a in zip(gray, solid) if a >= 128) or gray if solid else gray, options.invert != options.light)
+        if options.set == "braille" and not options.characters:
+            if solid:
+                wants = [max(want, 0.1) for want in wants]
+            index = by_dots(gray, wants, size[0])
+        else:
+            index = by_ramp(gray, wants, place)
+        if solid and options.set == "braille" and not options.characters:
+            index = bytes(i if a >= 128 else 0 for i, a in zip(index, solid))
+        elif solid:
             # Only what is cut out is empty: the darkest tone must not become a space
             index = bytes(max(1, i) if a >= 128 else 0 for i, a in zip(index, solid))
         if "colour" in found:
             set_tones(found["colour"][: count * cells * 3], options.light, os.path.join(folder, "colour"))
-        draw(options, index, ramp, glyphs, size, cell, fps, count, folder, target)
+        draw(options, index, ramp, glyphs, size, cell, played, count, folder, target)
 
 
 def pictures_folder():
@@ -349,7 +410,7 @@ def cached(options):
     """Converts only when the file or an option changed since the last time."""
     info = os.stat(options.source)
     facts = [VERSION, options.source, info.st_mtime_ns, info.st_size, options.columns, options.set, options.characters,
-             options.color, options.background, options.invert, options.light, options.start, options.seconds]
+             options.color, options.background, options.invert, options.light, options.start, options.seconds, options.speed]
     digest = hashlib.sha256(json.dumps(facts).encode()).hexdigest()[:16]
     slot = re.sub(r"[^A-Za-z0-9_]", "_", options.slot)
     target = os.path.join(options.cache, f"{slot}-{digest}.gif")
@@ -383,12 +444,30 @@ def tidy(folder, slot):
         os.remove(path)
 
 
+def following(path, back):
+    """The file after this one in its folder, by name. After the last one comes the first."""
+    folder = os.path.dirname(path)
+    if not os.path.isdir(folder):
+        raise Failure("missing", folder)
+    names = [n for n in os.listdir(folder) if n.lower().endswith(KINDS) and not n.startswith(".") and os.path.isfile(os.path.join(folder, n))]
+    order = lambda name: [int(part) if part.isdigit() else part for part in re.split(r"(\d+)", name.lower())]
+    names.sort(key=order)
+    if not names:
+        raise Failure("missing", folder)
+    mine = os.path.basename(path)
+    if back:
+        before = [n for n in names if order(n) < order(mine)]
+        return os.path.join(folder, before[-1] if before else names[-1])
+    after = [n for n in names if order(n) > order(mine)]
+    return os.path.join(folder, after[0] if after else names[0])
+
+
 def main():
     parser = argparse.ArgumentParser(description="Turn a GIF or a video into a GIF drawn with text characters.")
     parser.add_argument("source", help="the GIF or video")
     parser.add_argument("output", nargs="?", help="where to save it, by default the Pictures folder")
     parser.add_argument("--columns", type=int, default=80, help="characters per line, 10 to 200 (default 80)")
-    parser.add_argument("--set", choices=sorted(SETS), default="detailed", help="which characters to use (default detailed)")
+    parser.add_argument("--set", choices=sorted([*SETS, "dots", "braille"]), default="detailed", help="which characters to use (default detailed)")
     parser.add_argument("--characters", default="", help="your own characters instead of a set")
     parser.add_argument("--color", default="original", help="original or #rrggbb")
     parser.add_argument("--background", default="none", help="none or #rrggbb")
@@ -396,6 +475,9 @@ def main():
     parser.add_argument("--light", action="store_true", help="for a light background: dark characters where the picture is dark")
     parser.add_argument("--start", type=float, default=0, help="where to start, in seconds")
     parser.add_argument("--seconds", type=float, default=10, help="how much to convert (default 10, at most 30)")
+    parser.add_argument("--speed", type=float, default=1, help="how fast the GIF plays, 0.25 to 3 (default 1)")
+    parser.add_argument("--next", action="store_true", help="only print which file comes after this one in its folder")
+    parser.add_argument("--back", action="store_true", help="with --next: which one comes before")
     parser.add_argument("--cache", help=argparse.SUPPRESS)
     parser.add_argument("--slot", default="widget", help=argparse.SUPPRESS)
     options = parser.parse_args()
@@ -403,7 +485,11 @@ def main():
     options.columns = min(200, max(10, options.columns))
     options.seconds = min(30.0, max(0.1, options.seconds))
     options.start = max(0.0, options.start)
+    options.speed = min(3.0, max(0.25, options.speed))
     try:
+        if options.next:
+            print(json.dumps({"file": following(options.source, options.back)}))
+            return 0
         for value in (options.color, options.background):
             if value not in ("original", "none"):
                 rgb(value)

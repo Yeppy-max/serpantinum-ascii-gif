@@ -2,7 +2,7 @@
   "schema": 1,
   "id": "yeppy-max.ascii-gif",
   "name": "@name",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "@description",
   "authors": [
     "Yeppy-max"
@@ -20,7 +20,8 @@
   "icon": "󰵸",
   "i18n": "i18n",
   "permissions": [
-    "exec"
+    "exec",
+    "media"
   ],
   "main": "Main.qml",
   "contributes": {
@@ -61,6 +62,14 @@
               {
                 "value": "blocks",
                 "label": "@set_blocks"
+              },
+              {
+                "value": "dots",
+                "label": "@set_dots"
+              },
+              {
+                "value": "braille",
+                "label": "@set_braille"
               },
               {
                 "value": "binary",
@@ -113,6 +122,18 @@
               {
                 "value": "teal",
                 "label": "@tint_teal"
+              },
+              {
+                "value": "blend",
+                "label": "@tint_blend"
+              },
+              {
+                "value": "rainbow",
+                "label": "@tint_rainbow"
+              },
+              {
+                "value": "own",
+                "label": "@tint_own"
               }
             ]
           },
@@ -158,6 +179,10 @@
       {
         "id": "picker",
         "file": "Picker.qml"
+      },
+      {
+        "id": "style",
+        "file": "StylePanel.qml"
       }
     ],
     "settings": [
