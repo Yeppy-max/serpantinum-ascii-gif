@@ -2,7 +2,7 @@
   "schema": 1,
   "id": "yeppy-max.ascii-gif",
   "name": "@name",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "description": "@description",
   "authors": [
     "Yeppy-max"
@@ -58,6 +58,10 @@
               {
                 "value": "detailed",
                 "label": "@set_detailed"
+              },
+              {
+                "value": "outline",
+                "label": "@set_outline"
               },
               {
                 "value": "blocks",

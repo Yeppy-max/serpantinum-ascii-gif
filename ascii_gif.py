@@ -13,6 +13,7 @@ import collections
 import hashlib
 import json
 import math
+import operator
 import os
 import re
 import shutil
@@ -37,6 +38,10 @@ FONTS = ((9, 15, "9x15B.bdf"), (6, 13, "6x13B.bdf"))
 DOTS = "".join(map(chr, range(0xE000, 0xE008)))
 DOT_CELLS = (11, 7)
 BRAILLE_CELLS = (6, 3)
+# For outlines a spot is looked at in parts, across and down, and each part has one of a few levels
+OUTLINE = "".join(map(chr, range(33, 127)))
+PARTS = (3, 4)
+LEVELS = 5
 BAYER = (0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5)
 LARGE_FONT_PIXELS = 600_000  # above this size the small font is used
 MIN_DELAY = 6  # hundredths of a second, so at most 16.7 frames per second
@@ -179,6 +184,61 @@ def by_dots(gray, wants, width):
     return bytes(out)
 
 
+def outline_parts(rows):
+    """How full each part of a character is, from 0 to 1. A part also feels what is close to it."""
+    height, width = len(rows), len(rows[0])
+    across, down = PARTS
+    found = []
+    for y in range(down):
+        for x in range(across):
+            middle = ((x + 0.5) * width / across - 0.5, (y + 0.5) * height / down - 0.5)
+            total = weight = 0
+            for j, row in enumerate(rows):
+                for i, ink in enumerate(row):
+                    near = math.exp(-((i - middle[0]) / width * across) ** 2 * 1.6 - ((j - middle[1]) / height * down) ** 2 * 1.6)
+                    total += near * ink
+                    weight += near * 255
+            found.append(total / weight)
+    return found
+
+
+class Outline(dict):
+    """The character that looks most like a spot, for the levels of the parts of the spot."""
+
+    def __init__(self, ramp, glyphs):
+        super().__init__()
+        parts = [outline_parts(glyphs[c]) for c in ramp]
+        full = max(max(part) for part in parts)
+        self.shapes = [[value / full for value in part] for part in parts]
+        self.sizes = [sum(value * value for value in part) for part in self.shapes]
+
+    def __missing__(self, levels):
+        top = max(levels)
+        if top == 0:
+            self[levels] = 0
+            return 0
+        # The weaker parts of the spot are made weaker still, so an edge stands out
+        spot = [2 * (level / top) ** 1.7 * top / (LEVELS - 1) for level in levels]
+        best = [size - sum(map(operator.mul, spot, shape)) for size, shape in zip(self.sizes, self.shapes)]
+        self[levels] = result = best.index(min(best))
+        return result
+
+
+def split_parts(gray, columns):
+    """The parts of all spots, one after the other: first every upper left one, and so on."""
+    across, down = PARTS
+    wide = columns * across
+    return [
+        b"".join(gray[start + x:start + wide:across] for start in range(y * wide, len(gray), wide * down))
+        for y in range(down) for x in range(across)
+    ]
+
+
+def by_outline(planes, wants, shapes):
+    table = bytes(round(want * (LEVELS - 1)) for want in wants)
+    return bytes(map(shapes.__getitem__, zip(*(plane.translate(table) for plane in planes))))
+
+
 def rgb(text):
     if not re.fullmatch(r"#[0-9a-fA-F]{6}", text):
         raise Failure("bad_option", text)
@@ -186,19 +246,27 @@ def rgb(text):
 
 
 def shrink(options, size, fps, alpha, folder):
-    """One pixel per character: brightness, colour and, if there is one, transparency."""
+    """One pixel per character: brightness, colour and, if there is one, transparency.
+
+    For outlines the brightness has a few pixels per character.
+    """
+    fine = options.set == "outline"
     colour = options.color == "original"
     chain = f"fps={fps}"
     if alpha:
         chain += ",format=gbrap,premultiply=inplace=1"
-    chain += f",scale={size[0]}:{size[1]}:flags=area"
-    if alpha:
-        chain += ",format=gbrap,unpremultiply=inplace=1"
+    whole = f"scale={size[0]}:{size[1]}:flags=area"
+    after = ",format=gbrap,unpremultiply=inplace=1" if alpha else ""
+    if not fine:
+        chain += "," + whole + after
     # Sharpened, because a line one character wide would otherwise melt into its surroundings.
     # Not at the edge of something cut out: that would come out brighter than the thing itself.
     sharpen = "" if alpha else "format=yuv444p,unsharp=3:3:0.9:3:3:0,"
     parts = ["gray"] + (["colour"] if colour else []) + (["alpha"] if alpha else [])
     filters = {"gray": sharpen + "format=gray", "colour": "format=rgb24", "alpha": "alphaextract,format=gray"}
+    if fine:
+        parted = f"scale={size[0] * PARTS[0]}:{size[1] * PARTS[1]}:flags=area"
+        filters = {part: (parted if part == "gray" else whole) + after + "," + filters[part] for part in parts}
     graph = f"[0:v:0]{chain},split={len(parts)}" + "".join(f"[{p}0]" for p in parts)
     graph += "".join(f";[{p}0]{filters[p]}[{p}]" for p in parts)
     argv = ["ffmpeg", "-v", "error", "-nostdin", "-y"]
@@ -290,6 +358,8 @@ def choose_grid(options, aspect):
         cell = (cell_width, cell_height)
         if small(options.columns, rows, cell):
             break
+    if options.set == "outline":
+        return (options.columns, rows), cell, load_font(name), options.characters or OUTLINE
     return (options.columns, rows), cell, load_font(name), options.characters or SETS.get(options.set, SETS["detailed"])
 
 
@@ -347,16 +417,22 @@ def convert(options, target):
     played = f"100/{max(2, round(delay / options.speed))}"
     size, cell, glyphs, characters = choose_grid(options, aspect)
     ramp, place = choose_ramp(characters, glyphs)
+    if options.set == "outline" and ramp is None:
+        ramp, place = choose_ramp(OUTLINE, glyphs)
     if ramp is None:
         ramp, place = choose_ramp(SETS.get(options.set, SETS["classic"]), glyphs)
 
     with tempfile.TemporaryDirectory(prefix="work-", dir=options.cache) as folder:
         found = shrink(options, size, fps, alpha, folder)
         cells = size[0] * size[1]
-        count = min(len(data) // (cells * (3 if part == "colour" else 1)) for part, data in found.items())
+        fine = PARTS[0] * PARTS[1] if options.set == "outline" else 1
+        count = min(len(data) // (cells * {"colour": 3, "gray": fine}.get(part, 1)) for part, data in found.items())
         if count < 1:
             raise Failure("no_frames")
-        gray = found["gray"][: count * cells]
+        gray = found["gray"][: count * cells * fine]
+        if fine > 1:
+            planes = split_parts(gray, size[0])
+            gray = planes[fine // 2]  # one for every spot is enough to see how bright it all is
         solid = found.get("alpha", b"")[: count * cells]
         if solid and min(solid) >= 128:
             solid = b""
@@ -365,6 +441,8 @@ def convert(options, target):
             if solid:
                 wants = [max(want, 0.1) for want in wants]
             index = by_dots(gray, wants, size[0])
+        elif fine > 1:
+            index = by_outline(planes, wants, Outline(ramp, glyphs))
         else:
             index = by_ramp(gray, wants, place)
         if solid and options.set == "braille" and not options.characters:
@@ -467,7 +545,7 @@ def main():
     parser.add_argument("source", help="the GIF or video")
     parser.add_argument("output", nargs="?", help="where to save it, by default the Pictures folder")
     parser.add_argument("--columns", type=int, default=80, help="characters per line, 10 to 200 (default 80)")
-    parser.add_argument("--set", choices=sorted([*SETS, "dots", "braille"]), default="detailed", help="which characters to use (default detailed)")
+    parser.add_argument("--set", choices=sorted([*SETS, "dots", "braille", "outline"]), default="detailed", help="which characters to use (default detailed)")
     parser.add_argument("--characters", default="", help="your own characters instead of a set")
     parser.add_argument("--color", default="original", help="original or #rrggbb")
     parser.add_argument("--background", default="none", help="none or #rrggbb")

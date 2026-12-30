@@ -2,7 +2,7 @@
 
 Turns any GIF or video into a GIF drawn with text characters or dots, and plays it as a widget on your desktop.
 
-![Six widgets: characters, dots, braille in a rainbow, braille in a blend with glow, own characters and blocks](preview.png)
+![Six widgets: a cat in outline characters, dots, braille in a rainbow, braille in a blend with glow, own characters and blocks](preview.png)
 
 ## Install
 
@@ -29,11 +29,13 @@ Select the widget in the editor to change these.
 | Setting | What it does |
 | --- | --- |
 | Columns | Characters per line, 20 to 160. More means more detail and smaller characters. |
-| Characters | Classic, Detailed, Blocks, Dots, Braille, Binary, Letters or your own. |
+| Characters | Classic, Detailed, Outline, Blocks, Dots, Braille, Binary, Letters or your own. |
 | Colours | Those of the picture, one colour of the theme, a blend of two, a rainbow or your own. |
 | Card | The background of the widget. Without it the characters lie on the wallpaper. |
 | Invert | Swaps the full and the empty parts. |
 | From, Length | Which second to start at and how much to take, at most 30 seconds. |
+
+**Outline** chooses characters by their shape, so edges stay sharp: `_` where only the bottom is full, `]` along the left side of something. It suits drawings, anime, logos and letters. The other sets go by brightness and are better at soft shadows, as in films and photos.
 
 ### Look of the widget
 
@@ -58,6 +60,7 @@ The converter also works without the shell:
 ```sh
 git clone https://github.com/Yeppy-max/serpantinum-ascii-gif ~/ascii-gif
 python3 ~/ascii-gif/ascii_gif.py clip.mp4 result.gif --columns 120 --set dots --speed 1.5
+python3 ~/ascii-gif/ascii_gif.py logo.png logo.gif --set outline --characters '/\|_-'
 python3 ~/ascii-gif/ascii_gif.py --help
 ```
 
